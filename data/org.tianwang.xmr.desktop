@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=xmr
+GenericName=Document Reader
+Comment=A fast, read-only reader for Markdown, PDF and EPUB files
+Exec=xmr %F
+Icon=org.tianwang.xmr
+Terminal=false
+Categories=Office;Viewer;
+MimeType=text/markdown;text/x-markdown;text/plain;application/pdf;application/epub+zip;
+StartupWMClass=org.tianwang.xmr
+StartupNotify=true

@@ -1,0 +1,12 @@
+<?xml version="1.0"?>
+<!DOCTYPE fontconfig SYSTEM "urn:fontconfig:fonts.dtd">
+<!-- For the EPUB test: every font also goes by the names tests/data/fonts.epub
+     asks for, so the test does not depend on what is installed. -->
+<fontconfig>
+  <dir>/usr/share/fonts</dir>
+  <cachedir>@CMAKE_BINARY_DIR@/tests/fontcache</cachedir>
+  <match target="scan">
+    <edit name="family" mode="append_last"><string>Georgia</string></edit>
+    <edit name="family" mode="append_last"><string>Courier New</string></edit>
+  </match>
+</fontconfig>
