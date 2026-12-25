@@ -4492,8 +4492,8 @@ struct XmrApp::Impl {
         mouseX = x;
         mouseY = y;
         translateTimer.disconnect();
-        constexpr auto kButtons123 = Gdk::ModifierType::BUTTON1_MASK | Gdk::ModifierType::BUTTON2_MASK |
-                                     Gdk::ModifierType::BUTTON3_MASK;
+        const auto kButtons123 = Gdk::ModifierType::BUTTON1_MASK | Gdk::ModifierType::BUTTON2_MASK |
+                                 Gdk::ModifierType::BUTTON3_MASK;
         if (!HoverTranslate() || (state & kButtons123) != Gdk::ModifierType{}) {
             return;
         }

@@ -37,7 +37,7 @@ Gtk::Label* AddLabel(Gtk::Box& box, const std::string& text, const char* style, 
     } else {
         label->set_ellipsize(Pango::EllipsizeMode::END);
         label->set_max_width_chars(kLineChars / 2);
-        label->set_valign(Gtk::Align::BASELINE_FILL);
+        label->set_valign(Gtk::Align::BASELINE);
     }
     box.append(*label);
     return label;

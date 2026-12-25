@@ -43,6 +43,13 @@ graphene_rect_t Bounds(int x, int y, int width, int height)
                               static_cast<float>(height));
 }
 
+// Gtk::Snapshot has no translate() before gtkmm 4.12; Ubuntu 24.04 has 4.10.
+void Translate(const Glib::RefPtr<Gtk::Snapshot>& snapshot, int x, int y)
+{
+    const graphene_point_t origin{static_cast<float>(x), static_cast<float>(y)};
+    gtk_snapshot_translate(snapshot->gobj(), &origin);
+}
+
 } // namespace
 
 // ===== Canvas =====
@@ -1413,7 +1420,7 @@ void PdfView::DrawNotice(const Glib::RefPtr<Gtk::Snapshot>& snapshot)
     const GdkRGBA edge[4] = {*border.gobj(), *border.gobj(), *border.gobj(), *border.gobj()};
     gtk_snapshot_append_border(snapshot->gobj(), &box, line, edge);
     snapshot->save();
-    snapshot->translate(Gdk::Graphene::Point(static_cast<float>(left), static_cast<float>(top)));
+    Translate(snapshot, left, top);
     snapshot->append_layout(layout, ink);
     snapshot->restore();
 }
@@ -1472,7 +1479,7 @@ void PdfView::Draw(const Glib::RefPtr<Gtk::Snapshot>& snapshot)
     int textHeight = 0;
     layout->get_pixel_size(textWidth, textHeight);
     snapshot->save();
-    snapshot->translate(Gdk::Graphene::Point(32.0F, static_cast<float>(std::max(0, (height - textHeight) / 2))));
+    Translate(snapshot, 32, std::max(0, (height - textHeight) / 2));
     snapshot->append_layout(layout, ink);
     snapshot->restore();
 }

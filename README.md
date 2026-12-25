@@ -1,7 +1,7 @@
 # xmr
 
 xmr is a fast, read-only reader for Markdown, PDF and EPUB files on Linux,
-built with C++17 and GTK4 (gtkmm-4.0). It is the Linux port of WinMR and keeps
+built with C++20 and GTK4 (gtkmm-4.0). It is the Linux port of WinMR and keeps
 its look, layout, limits and keyboard shortcuts as closely as GTK allows. It
 grew out of xmdv, which stays a simple Markdown viewer. PDF pages are drawn by
 Poppler.
@@ -113,8 +113,8 @@ command-line tool and text recognition on scanned PDF pages.
 
 ## Requirements
 
-- A C++17 compiler
-- CMake 3.16 or newer
+- A C++20 compiler
+- CMake 3.24 or newer
 - gtkmm 4.10 or newer (`libgtkmm-4.0-dev`)
 - Poppler with its GLib interface (`libpoppler-glib-dev`), zlib and Fontconfig
 - Network access on first configure: CMake fetches MD4C at the commit WinMR
@@ -127,7 +127,7 @@ Ubuntu 24.04 is the baseline (the same packages work in WSLg):
 
 ```sh
 sudo apt update
-sudo apt install build-essential cmake libgtkmm-4.0-dev libpoppler-glib-dev zlib1g-dev libfontconfig-dev
+sudo apt install build-essential cmake pkg-config libgtkmm-4.0-dev libpoppler-glib-dev zlib1g-dev libfontconfig-dev
 ```
 
 ## Build
