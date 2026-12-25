@@ -118,6 +118,7 @@ constexpr std::size_t kMaxHistory = 200;
 // selection looked up.
 constexpr unsigned kHoverRest = 500;
 constexpr std::size_t kMaxTranslated = 200;
+constexpr unsigned kInactiveRest = 100;   // longer than X11 moves the focus when a menu closes
 constexpr int kMinimumHeight = 420;
 
 constexpr int kDefaultSidebar = 280;
@@ -873,6 +874,7 @@ struct XmrApp::Impl {
     sigc::connection activeConnection;
     sigc::connection translateTimer;         // the mouse rests on the text
     sigc::connection popupTimer;             // watches for the mouse leaving the word
+    sigc::connection inactiveTimer;          // the window lost the focus
     double mouseX = -1;                      // in the reader or the PDF
     double mouseY = -1;
     bool mouseInside = false;
@@ -982,8 +984,8 @@ struct XmrApp::Impl {
             connection.disconnect();
         }
         activeConnection.disconnect();       // the window loses the focus while it is torn down
-        for (auto* timer : {&translateTimer, &popupTimer, &scaleTimer, &saveTimer, &restoreTimer, &pinTimer,
-                            &reflowTimer, &refreshTimer}) {
+        for (auto* timer : {&translateTimer, &popupTimer, &inactiveTimer, &scaleTimer, &saveTimer, &restoreTimer,
+                            &pinTimer, &reflowTimer, &refreshTimer}) {
             timer->disconnect();
         }
         if (pdfView) {
@@ -1570,9 +1572,17 @@ struct XmrApp::Impl {
         press->set_propagation_phase(Gtk::PropagationPhase::CAPTURE);
         press->signal_pressed().connect([this](int, double, double) { HidePopup(); });
         window->add_controller(press);
+        // On X11 a closing menu takes the focus from the window for an
+        // instant, which must not close the translation the menu just opened.
         activeConnection = window->property_is_active().signal_changed().connect([this]() {
+            inactiveTimer.disconnect();
             if (!window->is_active()) {
-                HidePopup();
+                inactiveTimer = Glib::signal_timeout().connect(
+                    [this]() {
+                        HidePopup();
+                        return false;
+                    },
+                    kInactiveRest);
             }
         });
 
