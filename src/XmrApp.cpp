@@ -755,7 +755,7 @@ private:
         // A raw pointer: the box owns the gesture, and a RefPtr captured in
         // the gesture's own handler would keep it alive forever.
         Gtk::GestureClick* gesture = click.get();
-        click->signal_pressed().connect([this, raw, gesture](int, double x, double y) {
+        click->signal_pressed().connect([this, raw, gesture](int, double, double) {
             const int index = indexOf(raw);
             const unsigned button = gesture->get_current_button();
             if (index < 0) {
@@ -765,8 +765,13 @@ private:
                 closed(index);
             } else if (button == 1 && selected) {
                 selected(index);
-            } else if (button == 3) {
-                popupMenu(index, x, y);
+            }
+        });
+        // Menus open on release: a button released over a menu that opened
+        // while it was down makes GTK warn about broken active state.
+        click->signal_released().connect([this, raw, gesture](int, double x, double y) {
+            if (gesture->get_current_button() == 3) {
+                popupMenu(indexOf(raw), x, y);
             }
         });
         item->box.add_controller(click);
@@ -1794,10 +1799,10 @@ struct XmrApp::Impl {
         auto menuClick = Gtk::GestureClick::create();
         menuClick->set_button(3);
         menuClick->set_propagation_phase(Gtk::PropagationPhase::CAPTURE);
-        menuClick->signal_pressed().connect([this, raw = menuClick.get()](int, double x, double y) {
+        menuClick->signal_pressed().connect([raw = menuClick.get()](int, double, double) {
             raw->set_state(Gtk::EventSequenceState::CLAIMED);
-            TreeMenu(x, y);
         });
+        menuClick->signal_released().connect([this](int, double x, double y) { TreeMenu(x, y); });
         listView->add_controller(menuClick);
 
         treeScroller = std::make_unique<Gtk::ScrolledWindow>();
@@ -1851,10 +1856,11 @@ struct XmrApp::Impl {
         auto menuClick = Gtk::GestureClick::create();
         menuClick->set_button(3);
         menuClick->set_propagation_phase(Gtk::PropagationPhase::CAPTURE);
-        menuClick->signal_pressed().connect([this, raw = menuClick.get()](int, double x, double y) {
+        menuClick->signal_pressed().connect([raw = menuClick.get()](int, double, double) {
             raw->set_state(Gtk::EventSequenceState::CLAIMED);
-            ReaderMenu(CharAt(x, y), x, y);
         });
+        menuClick->signal_released().connect(
+            [this](int, double x, double y) { ReaderMenu(CharAt(x, y), x, y); });
         reader->add_controller(menuClick);
 
         readerScroller = std::make_unique<Gtk::ScrolledWindow>();
@@ -1880,7 +1886,7 @@ struct XmrApp::Impl {
         pdfView->Pages().add_controller(pdfMotion);
         auto pdfClick = Gtk::GestureClick::create();
         pdfClick->set_button(3);
-        pdfClick->signal_pressed().connect([this](int, double x, double y) { PdfMenu(pdfView->SpotAt(x, y), x, y); });
+        pdfClick->signal_released().connect([this](int, double x, double y) { PdfMenu(pdfView->SpotAt(x, y), x, y); });
         pdfView->Pages().add_controller(pdfClick);
         stack = std::make_unique<Gtk::Stack>();
         stack->set_size_request(kMinimumReader, -1);
