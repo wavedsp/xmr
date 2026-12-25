@@ -9,8 +9,9 @@ damaged.pdf   a PDF header followed by bytes that are not a PDF
 bookmarks.pdf the five pages of pages.pdf with an outline that uses every
               kind of target WinMR resolves (see OUTLINE_EXPECTED in
               pdf_test.cpp): explicit, GoTo action, name tree, old /Dests,
-              a page number, none; UTF-16 and PDFDocEncoding titles; a
-              title and a named destination stored as string objects of
+              a page number, none; UTF-16 (hex and literal) and
+              PDFDocEncoding titles; UTF-16
+              titles that lost a byte 09 or end in a stray zero; a title and a named destination stored as string objects of
               their own; and a /Next loop back to the first bookmark
 text.pdf      one page for each way WinMR gets at text (see CheckText in
               pdf_test.cpp): a simple font with kerning, ligature and
@@ -61,6 +62,15 @@ def utf16_hex(text):
     return "<FEFF" + text.encode("utf-16-be").hex().upper() + ">"
 
 
+def utf16_literal(text, lose_tabs=False):
+    data = b"\xfe\xff" + text.encode("utf-16-be")
+    if lose_tabs:   # as some PDF writers do
+        data = data.replace(b"\t", b"")
+    for plain, escaped in ((b"\\", b"\\\\"), (b"(", b"\\("), (b")", b"\\)"), (b"\r", b"\\r"), (b"\n", b"\\n")):
+        data = data.replace(plain, escaped)
+    return "(" + data.decode("latin-1") + ")"
+
+
 def write_pdf(path, sizes, encrypt_password=None, outline=False):
     file_id = hashlib.md5(os.path.basename(path).encode()).digest()
     key = None
@@ -104,25 +114,35 @@ def write_pdf(path, sizes, encrypt_password=None, outline=False):
     extra = ""
     if outline:
         root = add(None)
-        items = [add(None) for _ in range(6)]
+        items = [add(None) for _ in range(10)]
         names = add(("<< /Names [(sec11) [%d 0 R /XYZ 0 0 0]] >>" % kids[2]).encode("ascii"))
         definition = add(("<< /D [%d 0 R /Fit] >>" % kids[3]).encode("ascii"))
         appendix_title = add(b"(Appendix)")
         section_dest = add(b"(sec11)")
-        intro, chapter, section, terms, appendix, none = items
+        intro, chapter, section, terms, appendix, literal, three, have, zero, none = items
         bodies = {
-            root: "/Type /Outlines /First %d 0 R /Last %d 0 R /Count 6" % (intro, none),
+            root: "/Type /Outlines /First %d 0 R /Last %d 0 R /Count 10" % (intro, none),
             intro: "/Title (Introduction) /Parent %d 0 R /Next %d 0 R /Dest [%d 0 R /Fit]" % (root, chapter, kids[0]),
             chapter: "/Title %s /Parent %d 0 R /Prev %d 0 R /Next %d 0 R /First %d 0 R /Last %d 0 R /Count 2 "
                      "/A << /S /GoTo /D [%d 0 R /XYZ 0 842 0] >>" % (
                          utf16_hex("Kapitel 1 \u2013 \u00dcber \u4e2d\u6587"), root, intro, appendix, section, terms, kids[1]),
             section: "/Title (Section 1.1) /Parent %d 0 R /Next %d 0 R /Dest %d 0 R" % (chapter, terms, section_dest),
             terms: "/Title (De\\223nition\\nof   terms) /Parent %d 0 R /Prev %d 0 R /Dest /def" % (chapter, section),
-            appendix: "/Title %d 0 R /Parent %d 0 R /Prev %d 0 R /Next %d 0 R /Dest [4 /Fit]" % (appendix_title, root, chapter, none),
-            none: "/Title (No target) /Parent %d 0 R /Prev %d 0 R /Next %d 0 R" % (root, appendix, intro),
+            appendix: "/Title %d 0 R /Parent %d 0 R /Prev %d 0 R /Next %d 0 R /Dest [4 /Fit]" % (appendix_title, root, chapter, literal),
+            literal: "/Title %s /Parent %d 0 R /Prev %d 0 R /Next %d 0 R /Dest [%d 0 R /Fit]" % (
+                utf16_literal("2013\u5e74 \u534e\u590f\u8fb9\u7f18\uff1a\u5386\u53f2\u8bb0\u5fc6\u4e0e\u65cf\u7fa4\u8ba4\u540c \u0939\u093f\u0928\u094d\u0926\u0940"),
+                root, appendix, three, kids[4]),
+            three: "/Title %s /Parent %d 0 R /Prev %d 0 R /Next %d 0 R /Dest [%d 0 R /Fit]" % (
+                utf16_literal("\u7b2c\u4e09\u7ae0\u3000\u6c11\u65cf\u53f2\u7814\u7a76\u7684\u8fb9\u7f18\u7406\u8bba", lose_tabs=True),
+                root, literal, have, kids[4]),
+            have: "/Title %s /Parent %d 0 R /Prev %d 0 R /Next %d 0 R /Dest [%d 0 R /Fit]" % (
+                utf16_literal("\u4e2d\u56fd\u6ca1\u6709\u8fb9\u754c", lose_tabs=True), root, three, zero, kids[4]),
+            zero: "/Title %s /Parent %d 0 R /Prev %d 0 R /Next %d 0 R /Dest [%d 0 R /Fit]" % (
+                utf16_hex("\u4e2d\u6587\u76ee\u5f55")[:-1] + "00>", root, have, none, kids[4]),
+            none: "/Title (No target) /Parent %d 0 R /Prev %d 0 R /Next %d 0 R" % (root, zero, intro),
         }
         for number, body in bodies.items():
-            objects[number - 1] = ("<< " + body + " >>").encode("ascii")
+            objects[number - 1] = ("<< " + body + " >>").encode("latin-1")
         extra = " /Outlines %d 0 R /Names << /Dests %d 0 R >> /Dests << /def %d 0 R >>" % (root, names, definition)
     objects[catalog - 1] = b"<< /Type /Catalog /Pages %d 0 R%s >>" % (pages, extra.encode("ascii"))
     objects[pages - 1] = ("<< /Type /Pages /Kids [%s] /Count %d >>" % (

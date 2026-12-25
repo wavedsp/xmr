@@ -44,6 +44,7 @@ add_library(xmr_core STATIC
     src/core/Dictionary.cpp
     src/core/PdfEngine.cpp
     src/core/PdfText.cpp
+    src/core/PdfTitle.cpp
     src/core/PdfTextWorker.cpp
 )
 target_include_directories(xmr_core PUBLIC src)
@@ -129,6 +130,7 @@ if(BUILD_TESTING)
         target_compile_options(xmr_${name}_tests PRIVATE ${XMR_WARNINGS})
         target_compile_definitions(xmr_${name}_tests PRIVATE XMR_TEST_DATA="${CMAKE_SOURCE_DIR}/tests/data")
     endforeach()
+    target_link_libraries(xmr_pdf_tests PRIVATE ZLIB::ZLIB)
     if(XMR_DICTIONARY AND EXISTS "${XMR_DICTIONARY_DIR}/cedict_ts.u8")
         target_compile_definitions(xmr_dictionary_tests PRIVATE XMR_CEDICT="${XMR_DICTIONARY_DIR}/cedict_ts.u8")
     endif()

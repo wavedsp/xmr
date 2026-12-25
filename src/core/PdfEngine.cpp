@@ -12,6 +12,7 @@
 
 #include "core/PdfEngine.h"
 
+#include "core/PdfTitle.h"
 #include "core/Text.h"
 
 #include <cairo.h>
@@ -31,6 +32,9 @@ struct Unref {
 struct Destroy {
     void operator()(cairo_t* context) const { cairo_destroy(context); }
     void operator()(cairo_surface_t* surface) const { cairo_surface_destroy(surface); }
+};
+struct UnrefBytes {
+    void operator()(GBytes* bytes) const { g_bytes_unref(bytes); }
 };
 struct DestroyTree {
     void operator()(GTree* tree) const { g_tree_destroy(tree); }
@@ -62,12 +66,11 @@ public:
     explicit PopplerFile(std::vector<std::uint8_t> bytes)
     {
         auto* owned = new std::vector<std::uint8_t>(std::move(bytes));
-        GBytes* data = g_bytes_new_with_free_func(
+        data.reset(g_bytes_new_with_free_func(
             owned->data(), owned->size(), [](gpointer pointer) { delete static_cast<std::vector<std::uint8_t>*>(pointer); },
-            owned);
+            owned));
         GError* error = nullptr;
-        document.reset(poppler_document_new_from_bytes(data, nullptr, &error));
-        g_bytes_unref(data);
+        document.reset(poppler_document_new_from_bytes(data.get(), nullptr, &error));
         if (!document) {
             const bool locked = g_error_matches(error, POPPLER_ERROR, POPPLER_ERROR_ENCRYPTED);
             g_clear_error(&error);
@@ -134,6 +137,7 @@ public:
             Collect(iterator, 1, items);
             poppler_index_iter_free(iterator);
         }
+        RepairTitles(items);
         return items;
     }
 
@@ -187,6 +191,7 @@ public:
     }
 
 private:
+    std::unique_ptr<GBytes, UnrefBytes> data;
     std::unique_ptr<PopplerDocument, Unref> document;
     mutable std::unique_ptr<GTree, DestroyTree> names;
 
@@ -219,6 +224,30 @@ private:
             page = NamedPage(dest->named_dest);
         }
         return page >= 1 && page <= static_cast<int>(pages.size()) ? page - 1 : -1;
+    }
+
+    // Chinese titles that some PDF writers damaged; see PdfTitle.h.
+    void RepairTitles(std::vector<OutlineItem>& items) const
+    {
+        // Bytes from E0 start the characters from U+0800 in UTF-8.
+        if (std::none_of(items.begin(), items.end(), [](const OutlineItem& item) {
+                return std::any_of(item.title.begin(), item.title.end(),
+                                   [](char c) { return static_cast<unsigned char>(c) >= 0xe0; });
+            })) {
+            return;
+        }
+        gsize size = 0;
+        const auto* bytes = static_cast<const char*>(g_bytes_get_data(data.get(), &size));
+        const auto repairs = FindTitleRepairs({bytes, size});
+        for (auto& item : items) {
+            const auto found = repairs.find(TitleKey(item.title.c_str()));
+            if (found == repairs.end()) {
+                continue;
+            }
+            if (auto title = Collapse(found->second.c_str()); !title.empty()) {
+                item.title = std::move(title);
+            }
+        }
     }
 
     void Collect(PopplerIndexIter* iterator, unsigned level, std::vector<OutlineItem>& items) const

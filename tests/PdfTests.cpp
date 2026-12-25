@@ -18,6 +18,8 @@
  ************************************************************************/
 
 #include "core/PdfTextWorker.h"
+#include "core/PdfTitle.h"
+#include <zlib.h>
 #include <atomic>
 #include <chrono>
 #include <cmath>
@@ -95,6 +97,10 @@ const Expected OUTLINE_EXPECTED[] = {
     {"Section 1.1", 2, 2},                                                       // name tree, string object
     {"De\xef\xac\x81nition of terms", 2, 3},                                  // PDFDocEncoding, old /Dests
     {"Appendix", 1, 4},                                                          // string object title, page number
+    {"2013\u5e74 \u534e\u590f\u8fb9\u7f18\uff1a\u5386\u53f2\u8bb0\u5fc6\u4e0e\u65cf\u7fa4\u8ba4\u540c \u0939\u093f\u0928\u094d\u0926\u0940", 1, 4},  // literal UTF-16
+    {"\u7b2c\u4e09\u7ae0\u3000\u6c11\u65cf\u53f2\u7814\u7a76\u7684\u8fb9\u7f18\u7406\u8bba", 1, 4},  // lost the byte 09 of U+4E09
+    {"\u4e2d\u56fd\u6ca1\u6709\u8fb9\u754c", 1, 4},                               // lost the byte 09 of U+6709
+    {"\u4e2d\u6587\u76ee\u5f55", 1, 4},                                           // odd length, but only a zero at the end
     {"No target", 1, -1},
 };
 
@@ -113,6 +119,27 @@ void CheckOutlines(const fs::path& data) {
   CheckOutline(marked->Outline(), "bookmarks.pdf");
   Check(marked->Pages().size() == 5, "bookmarks.pdf should have 5 pages");
   Check(OpenDocument(ReadPdfFile(data / "pages.pdf"))->Outline().empty(), "pages.pdf has bookmarks");
+}
+
+// Titles as they are stored: in a compressed object stream, escaped, in hex,
+// and damaged in a way that fits two titles.
+void CheckTitleRepairs() {
+  const std::string three = "\\376\\377\x7b\x2c\x4e\x7a\xe0";   // U+7B2C U+4E09 U+7AE0 without the 09
+  const std::string objects = "1 0 << /Title (" + three + ") >>";
+  std::string packed(compressBound(objects.size()), '\0');
+  uLongf size = packed.size();
+  Check(compress(reinterpret_cast<Bytef*>(packed.data()), &size, reinterpret_cast<const Bytef*>(objects.data()), objects.size()) == Z_OK, "compress");
+  packed.resize(size);
+  auto repairs = FindTitleRepairs("<< /Type /ObjStm /N 1 >> stream\r\n" + packed + "\nendstream");
+  Check(repairs.size() == 1 && repairs.begin()->second == "\u7b2c\u4e09\u7ae0", "title in an object stream");
+  Check(repairs.count(TitleKey("\u7b2c\u4e7a")) == 1, "title found by what Poppler reads");
+
+  repairs = FindTitleRepairs("/Title <feff 7B2C 4E7A E0>");
+  Check(repairs.size() == 1 && repairs.begin()->second == "\u7b2c\u4e09\u7ae0", "title in hex");
+
+  // Without its last byte this reads the same as an intact title.
+  repairs = FindTitleRepairs("<FEFF4E2D56FD67> <FEFF4E2D56FD>");
+  Check(repairs.size() == 1 && repairs.begin()->second.empty(), "ambiguous title");
 }
 
 std::wstring Part(const PageText& text, TextRange range) { return text.text.substr(range.start, range.end - range.start); }
@@ -243,6 +270,7 @@ void Run() {
 
   CheckDocuments(data);
   CheckOutlines(data);
+  CheckTitleRepairs();
   CheckText(data);
   CheckReadable();
   CheckTextWorker(data);
